@@ -221,6 +221,19 @@ static ssize_t doze_brightness_show(struct device *device,
 	}
 }
 
+static ssize_t max_brightness_clone_show(struct device *device,
+		struct device_attribute *attr, char *buf)
+{
+	struct disp_display *dd_ptr = to_disp_display(device);
+	u32 max_brightness_clone = 0;
+
+	if (dd_ptr->intf_type == MI_INTF_DSI)
+		max_brightness_clone =
+			mi_dsi_display_get_max_brightness_clone(dd_ptr->display);
+
+	return snprintf(buf, PAGE_SIZE, "%d\n", max_brightness_clone);
+}
+
 static ssize_t brightness_clone_show(struct device *device,
 		struct device_attribute *attr, char *buf)
 {
@@ -235,13 +248,24 @@ static ssize_t brightness_clone_store(struct device *device,
 {
 	int ret = 0;
 	struct disp_display *dd_ptr = to_disp_display(device);
-	unsigned long brightness;
+	long brightness = 0;
 
-	ret = kstrtoul(buf, 0, &brightness);
+	/*
+	 * OPPO/ColorOS display composer writes -1 when the panel goes off;
+	 * kstrtoul() would fail with -EINVAL and the composer gives up on
+	 * this node, so parse as signed and clamp instead.
+	 */
+	ret = kstrtol(buf, 0, &brightness);
 	if (ret)
 		return ret;
 
-	ret = mi_dsi_display_set_brightness_clone(dd_ptr->display, brightness);
+	if (brightness < 0)
+		brightness = 0;
+	if (brightness > 0xFFFF)
+		brightness = 0xFFFF;
+
+	ret = mi_dsi_display_set_brightness_clone(dd_ptr->display,
+			(u32)brightness);
 
 	return ret ? ret : count;
 }
@@ -334,6 +358,7 @@ static DEVICE_ATTR_RO(panel_info);
 static DEVICE_ATTR_RO(wp_info);
 static DEVICE_ATTR_RO(dynamic_fps);
 static DEVICE_ATTR_RW(doze_brightness);
+static DEVICE_ATTR_RO(max_brightness_clone);
 static DEVICE_ATTR_RW(brightness_clone);
 static DEVICE_ATTR_RO(hw_vsync_info);
 static DEVICE_ATTR_RW(disp_count);
@@ -347,6 +372,7 @@ static struct attribute *disp_feature_attrs[] = {
 	&dev_attr_wp_info.attr,
 	&dev_attr_dynamic_fps.attr,
 	&dev_attr_doze_brightness.attr,
+	&dev_attr_max_brightness_clone.attr,
 	&dev_attr_brightness_clone.attr,
 	&dev_attr_hw_vsync_info.attr,
 	&dev_attr_disp_count.attr,

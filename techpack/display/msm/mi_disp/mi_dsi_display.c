@@ -411,6 +411,18 @@ int mi_dsi_display_set_brightness_clone(void *display,
 	}
 
 	dsi_display->panel->mi_cfg.real_brightness_clone = brightness_clone;
+
+	/*
+	 * thermal_max_brightness_clone stays 0 until the cooling device is
+	 * registered, which would clamp every request to 0. Fall back to the
+	 * panel default (mi,max-brightness-clone) or the backlight max level.
+	 */
+	if (dsi_display->panel->mi_cfg.thermal_max_brightness_clone == 0)
+		dsi_display->panel->mi_cfg.thermal_max_brightness_clone =
+			dsi_display->panel->mi_cfg.max_brightness_clone ?
+			dsi_display->panel->mi_cfg.max_brightness_clone :
+			dsi_display->panel->bl_config.bl_max_level;
+
 	if (!dsi_display->panel->mi_cfg.thermal_dimming) {
 		if (dsi_display->panel->mi_cfg.is_step_hbm) {
 			if (dsi_display->panel->mi_cfg.thermal_max_brightness_clone < 2046) {
@@ -430,12 +442,34 @@ int mi_dsi_display_set_brightness_clone(void *display,
 	ret = mi_dsi_panel_set_brightness_clone(dsi_display->panel,
 				brightness_clone);
 
+	/*
+	 * brightness_clone used to be a cached value only; ColorOS drives the
+	 * real panel backlight through this node, so push it down to DCS when
+	 * the panel is on, otherwise keep it for the next power-on pass.
+	 */
+	if (!ret) {
+		if (dsi_display->panel->power_mode == SDE_MODE_DPMS_ON)
+			dsi_panel_set_backlight(dsi_display->panel, brightness_clone);
+		else if (brightness_clone > 0)
+			dsi_display->panel->bl_config.bl_level = brightness_clone;
+	}
+
 	event.disp_id = mi_get_disp_id(dsi_display);
 
 	event.type = MI_DISP_EVENT_BRIGHTNESS_CLONE;
 	event.length = sizeof(brightness_clone);
 	mi_disp_feature_event_notify(&event, (u8 *)&brightness_clone);
 	return ret;
+}
+
+u32 mi_dsi_display_get_max_brightness_clone(void *display)
+{
+	struct dsi_display *dsi_display = (struct dsi_display *)display;
+
+	if (!dsi_display || !dsi_display->panel)
+		return 0;
+
+	return dsi_display->panel->mi_cfg.max_brightness_clone;
 }
 
 int mi_dsi_display_get_brightness_clone(void *display,

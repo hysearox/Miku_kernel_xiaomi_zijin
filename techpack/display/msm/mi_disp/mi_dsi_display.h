@@ -61,6 +61,7 @@ ssize_t mi_dsi_display_show_dsi_cmd_set_type(void *display,
 int mi_dsi_display_set_brightness_clone(void *display,
 			u32 brightness_clone);
 
+u32 mi_dsi_display_get_max_brightness_clone(void *display);
 int mi_dsi_display_get_brightness_clone(void *display,
 			u32 *brightness_clone);
 
