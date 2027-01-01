@@ -13,6 +13,7 @@
 #include <linux/pm.h>
 #include <linux/of_address.h>
 #include <linux/nvmem-consumer.h>
+#include <linux/fs.h>
 
 struct qcom_reboot_reason {
 	struct device *dev;
@@ -175,6 +176,72 @@ static struct platform_driver qcom_reboot_reason_driver = {
 };
 
 module_platform_driver(qcom_reboot_reason_driver);
+
+/*
+ * misc/BCB fallback: on A/B devices without a recovery partition the bootloader
+ * does not use imem to pick the boot target.  init records the request in the
+ * bootloader_message (BCB) living at offset 0 of the misc partition: "adb
+ * reboot bootloader" is written as "bootonce-bootloader", which is exactly why
+ * the device ends up in fastboot no matter what the kernel does.
+ *
+ * Rewrite that request into "boot-recovery" so the bootloader starts the
+ * recovery living inside boot.img instead.
+ */
+#define BCB_CMD_LEN	32
+#define MISC_PATH	"/dev/block/by-name/misc"
+
+static struct notifier_block misc_reboot_nb;
+
+static int qcom_reboot_reason_misc(struct notifier_block *this,
+				   unsigned long event, void *ptr)
+{
+	char *cmd = ptr;
+	char buf[BCB_CMD_LEN];
+	struct file *fp;
+	loff_t pos = 0;
+	ssize_t n;
+
+	if (!cmd || strcmp(cmd, "bootloader"))
+		return NOTIFY_DONE;
+
+	fp = filp_open(MISC_PATH, O_RDWR | O_LARGEFILE, 0);
+	if (IS_ERR(fp)) {
+		pr_err("qcom-restart-reason: open %s failed (%ld)\n",
+		       MISC_PATH, PTR_ERR(fp));
+		return NOTIFY_DONE;
+	}
+
+	n = kernel_read(fp, buf, BCB_CMD_LEN, &pos);
+	if (n != BCB_CMD_LEN ||
+	    strncmp(buf, "bootonce-bootloader", strlen("bootonce-bootloader"))) {
+		pr_info("qcom-restart-reason: bcb cmd '%.*s', left as is\n",
+			BCB_CMD_LEN, buf);
+		filp_close(fp, NULL);
+		return NOTIFY_DONE;
+	}
+
+	memset(buf, 0, BCB_CMD_LEN);
+	strncpy(buf, "boot-recovery", BCB_CMD_LEN - 1);
+	pos = 0;
+	n = kernel_write(fp, buf, BCB_CMD_LEN, &pos);
+	pr_info("qcom-restart-reason: bcb bootonce-bootloader -> boot-recovery (%zd)\n", n);
+
+	filp_close(fp, NULL);
+	return NOTIFY_OK;
+}
+
+static int __init qcom_reboot_reason_misc_init(void)
+{
+	misc_reboot_nb.notifier_call = qcom_reboot_reason_misc;
+	misc_reboot_nb.priority = 255;
+	register_reboot_notifier(&misc_reboot_nb);
+
+	pr_info("qcom-restart-reason: bcb rewrite registered\n");
+	return 0;
+}
+late_initcall(qcom_reboot_reason_misc_init);
+
+
 
 MODULE_DESCRIPTION("MSM Reboot Reason Driver");
 MODULE_LICENSE("GPL v2");
