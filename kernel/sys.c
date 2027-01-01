@@ -1246,6 +1246,18 @@ SYSCALL_DEFINE1(newuname, struct new_utsname __user *, name)
 
 	down_read(&uts_sem);
 	memcpy(&tmp, utsname(), sizeof(tmp));
+	/*
+	 * Android 16/17 BPF loaders gate on the kernel release reported by
+	 * uname(2). Keep the real 5.4 release for module vermagic and normal
+	 * userspace, and only advertise a compatible 5.10 release to the BPF
+	 * loader tasks (the same compatibility used by the sm8250 Android 16
+	 * BPF backport).
+	 */
+	if (!strncmp(current->comm, "bpfloader", 9) ||
+	    !strncmp(current->comm, "netbpfload", 10) ||
+	    !strncmp(current->comm, "netd", 4) ||
+	    !strncmp(current->comm, "uprobestats", 11))
+		strscpy(tmp.release, "5.10.240", sizeof(tmp.release));
 	up_read(&uts_sem);
 	if (copy_to_user(name, &tmp, sizeof(tmp)))
 		return -EFAULT;
