@@ -9,13 +9,12 @@
 
 #include "xsk_queue.h"
 
-void xskq_set_umem(struct xsk_queue *q, u64 size, u64 chunk_mask)
+void xskq_set_umem(struct xsk_queue *q, struct xdp_umem_props *umem_props)
 {
 	if (!q)
 		return;
 
-	q->size = size;
-	q->chunk_mask = chunk_mask;
+	q->umem_props = *umem_props;
 }
 
 static u32 xskq_umem_get_ring_size(struct xsk_queue *q)

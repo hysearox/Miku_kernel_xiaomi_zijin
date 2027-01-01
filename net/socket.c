@@ -2114,6 +2114,9 @@ SYSCALL_DEFINE5(setsockopt, int, fd, int, level, int, optname,
  *	to pass a user mode parameter for the protocols to sort out.
  */
 
+INDIRECT_CALLABLE_DECLARE(bool tcp_bpf_bypass_getsockopt(int level,
+							 int optname));
+
 static int __sys_getsockopt(int fd, int level, int optname,
 			    char __user *optval, int __user *optlen)
 {
