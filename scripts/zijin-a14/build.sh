@@ -121,6 +121,8 @@ scripts/config --file "$OUT_DIR/.config" \
   --enable IKCONFIG \
   --enable IKCONFIG_PROC \
   --enable CFI_CLANG_SHADOW \
+  --enable BPF_STREAM_PARSER \
+  --enable NET_SOCK_MSG \
   --enable CMDLINE_EXTEND \
   --set-str CMDLINE "ramoops_memreserve=4M"
 

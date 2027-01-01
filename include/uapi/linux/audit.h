@@ -505,4 +505,6 @@ struct audit_rule_data {
 	char		buf[0];	/* string fields buffer */
 };
 
+#define AUDIT_BPF		1334	/* BPF subsystem */
+
 #endif /* _UAPI_LINUX_AUDIT_H_ */

@@ -253,3 +253,43 @@ long strnlen_unsafe_user(const void __user *unsafe_addr, long count)
 
 	return ret;
 }
+
+/* 5.4 compatibility aliases for the nofault accessors used by the 5.15 BPF code. */
+bool __weak copy_from_kernel_nofault_allowed(const void *unsafe_src, size_t size)
+{
+	return true;
+}
+
+long copy_from_kernel_nofault(void *dst, const void *src, size_t size)
+{
+	if (!copy_from_kernel_nofault_allowed(src, size))
+		return -ERANGE;
+	return probe_kernel_read(dst, src, size);
+}
+EXPORT_SYMBOL_GPL(copy_from_kernel_nofault);
+
+long notrace copy_to_kernel_nofault(void *dst, const void *src, size_t size)
+{
+	return probe_kernel_write(dst, src, size);
+}
+
+long copy_from_user_nofault(void *dst, const void __user *src, size_t size)
+{
+	return probe_user_read(dst, src, size);
+}
+EXPORT_SYMBOL_GPL(copy_from_user_nofault);
+
+long notrace copy_to_user_nofault(void __user *dst, const void *src, size_t size)
+{
+	return probe_user_write(dst, src, size);
+}
+
+long strncpy_from_kernel_nofault(char *dst, const void *unsafe_addr, long count)
+{
+	return strncpy_from_unsafe(dst, unsafe_addr, count);
+}
+
+long strncpy_from_user_nofault(char *dst, const void __user *unsafe_addr, long count)
+{
+	return strncpy_from_unsafe_user(dst, unsafe_addr, count);
+}
