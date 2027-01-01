@@ -12,6 +12,7 @@
 #include "cam_common_util.h"
 #include "cam_packet_util.h"
 #include <linux/math64.h>
+#include <linux/leds-qti-flash.h>
 
 static uint default_on_timer = 2;
 module_param(default_on_timer, uint, 0644);
